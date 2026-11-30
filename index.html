@@ -282,7 +282,7 @@ function score(p, upto){
   for(const [round,q] of qlist().slice(0, upto==null?revealedCount():upto)){
     const r=raw(p,round,q);
     combo = r.full ? combo+1 : 0;
-    const pts = r.pts>0 ? r.pts*k : r.pts;
+    const pts = r.pts*k;
     const bonus = (r.full && combo>=3) ? k : 0;
     out[round]+=pts; out.bonus+=bonus; out.all+=pts+bonus;
     out.last={round, q, pts, bonus, full:r.full, combo};
@@ -620,7 +620,7 @@ function kindPicker(){
   return `<div><span class="lbl">나는</span><div class="seg" role="group" aria-label="아이 또는 부모">
     <button id="kind-kid" class="${S.kind==='kid'?'on':''}" data-act="setKind" data-arg="kid" aria-pressed="${S.kind==='kid'}">아이</button>
     <button id="kind-parent" class="${S.kind==='parent'?'on':''}" data-act="setKind" data-arg="parent" aria-pressed="${S.kind==='parent'}">부모</button></div>
-    <p class="small muted" style="margin-top:6px">부모는 얻는 점수가 절반이에요. 감점은 그대로예요.</p></div>`;
+    <p class="small muted" style="margin-top:6px">부모는 얻는 점수와 감점이 모두 절반이에요.</p></div>`;
 }
 function nameField(){
   return `<div><label class="lbl" for="myname">내 이름</label>
@@ -632,7 +632,7 @@ function rulesCard(){
     <li>2차 훈음: 맞힌 글자마다 +1 (틀려도 0)</li>
     <li>3차 같은 한자: 같은 한자 +1, 다른 한자 −1</li>
     <li>콤보: 3문제 이상 연속으로 완벽히 맞히면 문제마다 보너스 +1</li>
-    <li>부모: 얻는 점수(보너스 포함)는 절반, 감점은 그대로</li></ul></section>`;
+    <li>부모: 얻는 점수, 보너스, 감점 모두 절반 (−1점 → −0.5점)</li></ul></section>`;
 }
 function viewHome(){
   let h=`<section class="card"><h1>지문 읽고 한자어 맞히기</h1>
@@ -716,7 +716,7 @@ function banner(){
   const sub = [];
   if(r.combo>=2) sub.push(`콤보 ×${r.combo}`);
   if(r.bonus) sub.push(`보너스 ${signed(r.bonus)}`);
-  if(S.G.players[pid].kind==='parent' && gain>0) sub.push('부모 점수 절반');
+  if(S.G.players[pid].kind==='parent' && gain!==0) sub.push('부모 점수 절반');
   return `<div class="banner ${cls} anim" role="status">${head} ${signed(gain)}점${sub.length?`<small>${esc(sub.join(' · '))}</small>`:''}</div>`;
 }
 function resultBoard(){
