@@ -259,6 +259,7 @@ const kindLabel = k => k==='parent' ? '부모' : '아이';
 const kindBadge = p => `<span class="kind ${p.kind==='parent'?'parent':''}">${kindLabel(p.kind)}</span>`;
 
 /* ---------- scoring ---------- */
+const PARENT_K = 0.8;   // 부모는 모든 점수(정답, 보너스, 감점)에 0.8배
 function raw(p,round,q){
   const a=getAns(p,round,q); if(!a) return {pts:0, full:false};
   if(round==='r1'){ const cs=words()[q].chars; const n=cs.reduce((s,c,i)=>s+(a[i]===c.ch?1:0),0); return {pts:n, full:n===cs.length}; }
@@ -276,7 +277,7 @@ function revealedCount(){
   }
 }
 function score(p, upto){
-  const k = p.kind==='parent' ? 0.5 : 1;
+  const k = p.kind==='parent' ? PARENT_K : 1;
   const out={r1:0, r2:0, r3:0, bonus:0, all:0, combo:0, last:null};
   let combo=0;
   for(const [round,q] of qlist().slice(0, upto==null?revealedCount():upto)){
@@ -620,7 +621,7 @@ function kindPicker(){
   return `<div><span class="lbl">나는</span><div class="seg" role="group" aria-label="아이 또는 부모">
     <button id="kind-kid" class="${S.kind==='kid'?'on':''}" data-act="setKind" data-arg="kid" aria-pressed="${S.kind==='kid'}">아이</button>
     <button id="kind-parent" class="${S.kind==='parent'?'on':''}" data-act="setKind" data-arg="parent" aria-pressed="${S.kind==='parent'}">부모</button></div>
-    <p class="small muted" style="margin-top:6px">부모는 얻는 점수와 감점이 모두 절반이에요.</p></div>`;
+    <p class="small muted" style="margin-top:6px">부모는 얻는 점수와 감점이 모두 0.8배예요. (+1 → +0.8, −1 → −0.8)</p></div>`;
 }
 function nameField(){
   return `<div><label class="lbl" for="myname">내 이름</label>
@@ -632,7 +633,7 @@ function rulesCard(){
     <li>2차 훈음: 맞힌 글자마다 +1 (틀려도 0)</li>
     <li>3차 같은 한자: 같은 한자 +1, 다른 한자 −1</li>
     <li>콤보: 3문제 이상 연속으로 완벽히 맞히면 문제마다 보너스 +1</li>
-    <li>부모: 얻는 점수, 보너스, 감점 모두 절반 (−1점 → −0.5점)</li></ul></section>`;
+    <li>부모: 얻는 점수, 보너스, 감점 모두 0.8배 (+1 → +0.8, −1 → −0.8)</li></ul></section>`;
 }
 function viewHome(){
   let h=`<section class="card"><h1>지문 읽고 한자어 맞히기</h1>
@@ -714,9 +715,14 @@ function banner(){
   const cls = r.full ? 'great' : gain>0 ? 'good' : gain<0 ? 'minus' : 'zero';
   const head = r.full ? '완벽해요!' : gain>0 ? '좋아요!' : gain<0 ? '앗, 감점!' : '아쉬워요';
   const sub = [];
+  if(r.round==='r2'){
+    const a=getAns(S.G.players[pid],'r2',r.q)||[], opts=r2words()[r.q].r2.options;
+    const hit=opts.filter(o=>o.same && a.includes(o.word)).length, bad=opts.filter(o=>!o.same && a.includes(o.word)).length;
+    sub.push(`같은 한자 ${hit}개 +${hit}, 다른 한자 ${bad}개 −${bad}`);
+  }
   if(r.combo>=2) sub.push(`콤보 ×${r.combo}`);
   if(r.bonus) sub.push(`보너스 ${signed(r.bonus)}`);
-  if(S.G.players[pid].kind==='parent' && gain!==0) sub.push('부모 점수 절반');
+  if(S.G.players[pid].kind==='parent' && gain!==0) sub.push('부모 점수 0.8배');
   return `<div class="banner ${cls} anim" role="status">${head} ${signed(gain)}점${sub.length?`<small>${esc(sub.join(' · '))}</small>`:''}</div>`;
 }
 function resultBoard(){
