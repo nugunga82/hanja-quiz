@@ -150,6 +150,27 @@ td.num,th.num{text-align:right}
 table.learned td:nth-child(-n+2){white-space:nowrap}
 .endtable td:nth-child(2){white-space:nowrap}
 .huneum{display:block;font-size:.85rem;color:var(--ink);margin:2px 0 4px;font-weight:500}
+.race{max-width:640px;margin:12px auto 0;padding:0 16px}
+.track{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 10px 4px;overflow:hidden}
+.track::after{content:"";position:absolute;top:0;bottom:0;right:10px;width:8px;
+  background:repeating-linear-gradient(0deg,var(--ink) 0 6px,var(--surface) 6px 12px);opacity:.55}
+.lane{position:relative;height:40px;border-bottom:1px dashed var(--line)}
+.lane:last-child{border-bottom:none}
+.runner{position:absolute;bottom:2px;left:calc((100% - 70px) * var(--x,0));width:70px;display:flex;flex-direction:column;align-items:center;
+  transition:left 1.4s cubic-bezier(.25,.8,.25,1)}
+.runner .tag{font-size:.68rem;line-height:1.2;white-space:nowrap;max-width:70px;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-variant-numeric:tabular-nums}
+.runner .tag b{color:currentColor}
+.runner.me .tag{font-weight:700}
+.horse{width:40px;height:24px;display:block}
+.runner.run .horse{animation:gallop .28s ease-in-out infinite alternate}
+.runner.run .leg1,.runner.run .leg3{animation:legA .28s ease-in-out infinite alternate}
+.runner.run .leg2,.runner.run .leg4{animation:legB .28s ease-in-out infinite alternate}
+.runner .leg1,.runner .leg2,.runner .leg3,.runner .leg4{transform-box:fill-box;transform-origin:top center}
+@keyframes gallop{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+@keyframes legA{from{transform:rotate(25deg)}to{transform:rotate(-25deg)}}
+@keyframes legB{from{transform:rotate(-25deg)}to{transform:rotate(25deg)}}
+.race .cap{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);padding:2px 4px 0}
+@media (prefers-reduced-motion: reduce){.runner{transition:none}.runner.run .horse,.runner.run [class^=leg]{animation:none}}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:20}
 @media (prefers-reduced-motion: reduce){ .banner.anim{animation:none} }
 </style>
@@ -159,6 +180,7 @@ table.learned td:nth-child(-n+2){white-space:nowrap}
   <div class="brand"><span class="seal">學</span>한자어 훈음 퀴즈</div>
   <div id="me"></div>
 </header>
+<div id="race" class="race" hidden aria-label="말 경주: 점수가 높을수록 앞서 달려요"></div>
 <main id="app"><div class="card"><p class="muted"><span class="spinner"></span> 불러오는 중…</p></div></main>
 <div id="toast" role="status"></div>
 <script src="lib/peerjs.min.js"></script>
@@ -828,6 +850,44 @@ function viewGame(){
   return top+startBox()+body+foot;
 }
 
+/* ---------- horse race (kept outside #app so horses glide instead of being redrawn) ---------- */
+const raceEl=document.getElementById('race');
+const HORSE=`<svg class="horse" viewBox="0 0 48 30" aria-hidden="true">
+<path d="M10 12 C4 11 2 17 4 23" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+<ellipse cx="21" cy="14" rx="12" ry="6.5" fill="currentColor"/>
+<path d="M28 11 L34 3 L39 5 L34 16 Z" fill="currentColor"/>
+<path d="M34 2.5 L45 7 L43.5 11 L35 9.5 Z" fill="currentColor"/>
+<path d="M34.5 3 L35.5 -0.5 L37.5 3.5 Z" fill="currentColor"/>
+<path d="M33 4 L28.5 10 L30 11 L34.5 5.5 Z" fill="var(--ink)" opacity=".35"/>
+<circle cx="40" cy="6" r="1" fill="var(--surface)"/>
+<g stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+<line class="leg1" x1="13" y1="18" x2="12" y2="29"/><line class="leg2" x1="17" y1="18" x2="18" y2="29"/>
+<line class="leg3" x1="26" y1="18" x2="25" y2="29"/><line class="leg4" x1="30" y1="18" x2="31" y2="29"/>
+</g></svg>`;
+function raceMax(){ let m=r3list().length; words().forEach(w=>m+=w.chars.length); r2words().forEach(w=>m+=w.r2.options.filter(o=>o.same).length); return Math.max(1,m); }
+function updateRace(inGame){
+  if(!inGame){ if(!raceEl.hidden){ raceEl.hidden=true; raceEl.innerHTML=''; raceEl._key=''; } return; }
+  const ps=plist(), key=ps.map(p=>p.id).join(',')+'|'+S.G.room;
+  if(raceEl._key!==key){
+    raceEl.innerHTML=`<div class="track">${ps.map(p=>`<div class="lane" data-id="${esc(p.id)}"><div class="runner${p.id===pid?' me':''}" style="--x:0"><span class="tag"></span>${HORSE}</div></div>`).join('')}</div><div class="cap"><span>출발</span><span>결승</span></div>`;
+    raceEl._key=key; raceEl.hidden=false;
+  }
+  const max=raceMax();
+  ps.forEach(p=>{
+    const r=raceEl.querySelector(`.lane[data-id="${CSS.escape(p.id)}"] .runner`); if(!r) return;
+    const sc=score(p).all, x=Math.max(0,Math.min(1,sc/max));
+    r.style.color=pcolor(p.id);
+    const tag=`${esc(p.name)}${p.kind==='parent'?'(부모)':''} <b>${fmt(sc)}</b>`;
+    if(r.firstChild.innerHTML!==tag) r.firstChild.innerHTML=tag;
+    const prev=r._x==null?x:r._x;
+    if(x!==prev){
+      r.style.setProperty('--x', x);
+      if(!reduceMotion && x>prev){ r.classList.add('run'); clearTimeout(r._t); r._t=setTimeout(()=>r.classList.remove('run'),1500); }
+    } else if(r._x==null) r.style.setProperty('--x', x);
+    r._x=x;
+  });
+}
+
 /* ---------- render ---------- */
 let lastHTML='';
 const REV={r1rev:1, r2rev:1, r3rev:1};
@@ -836,6 +896,7 @@ function render(){
   if(S.status) h+=`<div class="status" role="status"><span class="spinner"></span> ${esc(S.status)}</div>`;
   if(S.err) h+=`<div class="err" role="alert">${esc(S.err)}</div>`;
   const inGame = S.role && S.G && (isHost() || amIn());
+  updateRace(!!inGame);
   if(inGame) h+=viewGame();
   else if(S.role==='player') h+=`<div class="card"><p class="muted">방 ${esc(S.code)}에 들어가는 중…</p><button class="link" data-act="leave">취소</button></div>`;
   else if(S.role==='host') h+=`<div class="card"><p class="muted">방을 준비하는 중…</p></div>`;
